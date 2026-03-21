@@ -1,5 +1,6 @@
 import itertools
 import random
+from os import remove
 
 
 class Minesweeper():
@@ -105,27 +106,38 @@ class Sentence():
         """
         Returns the set of all cells in self.cells known to be mines.
         """
-        raise NotImplementedError
+        known_mines = set()
+        if self.count == self.cells.__len__():
+            known_mines = self.cells
+        return known_mines
 
     def known_safes(self):
         """
         Returns the set of all cells in self.cells known to be safe.
         """
-        raise NotImplementedError
+        known_safes = set()
+        if self.count == 0:
+            known_safes = self.cells
+        return known_safes
 
     def mark_mine(self, cell):
         """
         Updates internal knowledge representation given the fact that
         a cell is known to be a mine.
         """
-        raise NotImplementedError
+        # remove mine from the sentence and decrement count
+        if cell in self.cells:
+            self.cells.remove(cell)
+            self.count -= 1
 
     def mark_safe(self, cell):
         """
         Updates internal knowledge representation given the fact that
         a cell is known to be safe.
         """
-        raise NotImplementedError
+        # remove the safe cell from the list of cells
+        if cell in self.cells:
+            self.cells.remove(cell)
 
 
 class MinesweeperAI():
@@ -156,7 +168,8 @@ class MinesweeperAI():
         """
         self.mines.add(cell)
         for sentence in self.knowledge:
-            sentence.mark_mine(cell)
+            if cell in sentence.cells:
+                sentence.mark_mine(cell)
 
     def mark_safe(self, cell):
         """
@@ -165,7 +178,8 @@ class MinesweeperAI():
         """
         self.safes.add(cell)
         for sentence in self.knowledge:
-            sentence.mark_safe(cell)
+            if cell in sentence.cells:
+                sentence.mark_safe(cell)
 
     def add_knowledge(self, cell, count):
         """
@@ -182,7 +196,67 @@ class MinesweeperAI():
             5) add any new sentences to the AI's knowledge base
                if they can be inferred from existing knowledge
         """
-        raise NotImplementedError
+        # move was made
+        self.moves_made.add(cell)
+
+        # mark as safe
+        if cell not in self.safes:
+            self.mark_safe(cell)
+        for sentence in self.knowledge:
+            if cell in sentence.cells:
+                sentence.mark_safe(cell)
+
+        # get the surrounding cells
+        cells = set()
+        for i in range(cell[0] - 1, cell[0] + 2):
+            for j in range(cell[1] - 1, cell[1] + 2):
+                if i in range(self.height) and j in range(self.width):
+                    new_cell = (i, j)
+                    if new_cell not in self.moves_made and new_cell not in self.mines and new_cell not in self.safes and new_cell not in cells:
+                        cells.add(new_cell)
+                    if new_cell in self.mines:
+                        count -= 1
+        if cells.__len__() > 0:
+            new_sentence = Sentence(cells, count)
+            self.knowledge.append(new_sentence)
+
+        # add subset relationships
+        changed = True
+        while changed:
+            changed = False
+            for sentenceA in self.knowledge.copy():
+                for sentenceB in self.knowledge.copy():
+                    if sentenceA != sentenceB:
+                        if sentenceA.cells.issubset(sentenceB.cells):
+                            diff_cells = sentenceB.cells - sentenceA.cells
+                            diff_count = sentenceB.count - sentenceA.count
+                            if diff_count == 0:
+                                for cell in diff_cells:
+                                    if cell not in self.safes:
+                                        self.mark_safe(cell)
+                            elif diff_count == diff_cells.__len__():
+                                for cell in diff_cells:
+                                    if cell not in self.mines:
+                                        self.mark_mine(cell)
+                            new_sentence = Sentence(diff_cells, diff_count)
+                            if new_sentence not in self.knowledge:
+                                self.knowledge.append(new_sentence)
+                                changed = True
+
+            # clean up dangling knowledge
+            for sentence in self.knowledge.copy():
+                # check for count as 0 because all cells are safe
+                if sentence.count == 0:
+                    for cell in sentence.cells.copy():
+                        if cell not in self.safes:
+                            self.mark_safe(cell)
+                            changed = True
+                # check for count equal to cells because all cells are mines
+                if sentence.count == sentence.cells.__len__():
+                    for cell in sentence.cells.copy():
+                        if cell not in self.mines:
+                            self.mark_mine(cell)
+                            changed = True
 
     def make_safe_move(self):
         """
@@ -193,7 +267,11 @@ class MinesweeperAI():
         This function may use the knowledge in self.mines, self.safes
         and self.moves_made, but should not modify any of those values.
         """
-        raise NotImplementedError
+        move = None
+        possible_moves = self.safes - self.moves_made
+        if possible_moves:
+            move = random.choice(list(possible_moves))
+        return move
 
     def make_random_move(self):
         """
@@ -202,4 +280,13 @@ class MinesweeperAI():
             1) have not already been chosen, and
             2) are not known to be mines
         """
-        raise NotImplementedError
+        move = None
+        possible_moves = set()
+        for i in range(self.height):
+            for j in range(self.width):
+                new_cell = (i, j)
+                if new_cell not in self.mines and new_cell not in self.moves_made:
+                    possible_moves.add(new_cell)
+        if possible_moves:
+            move = random.choice(list(possible_moves))
+        return move
